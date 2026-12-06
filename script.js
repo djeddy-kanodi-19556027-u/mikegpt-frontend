@@ -213,6 +213,14 @@
 
   /* ---------- 6. Conversations ---------- */
   let user = store.get("mikegpt-user", null);
+  // sessions from before passwords existed have no token: those people must sign up / log in once
+  let legacySession = false;
+  if (user && !user.token) {
+    legacySession = true;
+    user = null;
+    try { localStorage.removeItem("mikegpt-user"); } catch {}
+    document.documentElement.classList.remove("logged-in");
+  }
   // every account has its OWN chat history (before, all accounts shared one list)
   const chatsKey = () => "mikegpt-chats:" + String(user?.email || "guest").trim().toLowerCase();
   // one time: chats saved by the old version go to the account that is logged in right now
@@ -231,7 +239,9 @@
   recentBox.appendChild(recentList);
 
   const activeChat = () => chats.find((c) => c.id === activeId);
-  const save = () => store.set(chatsKey(), chats);
+  let synced = new Map();      // chat id -> what the database already has
+  let syncTimer = null;
+  const save = () => { store.set(chatsKey(), chats); queueSync(); };
 
   /* ---------- Recent list: three dots → Share / Rename / Pin / Delete ---------- */
   const renderedIds = new Set();   // so only NEW items play the slide-in animation
@@ -553,21 +563,33 @@
   }
 
     /* ---------- 8. The "brain": connects to YOUR backend ----------
-     POST https://mikegpt-backend.onrender.com/api/chat   body: { message: "..." }
+     POST http://localhost:3000/api/chat   body: { message: "..." }
      your server.js must answer with:      { reply: "..." }
   ------------------------------------------------------------- */
   /* Where is the server?
-     Ask the page's own address first (works when the server shows the website: https://mikegpt-backend.onrender.com or your online address).
-     If nothing answers there (Live Server on port 5500, or a file opened directly), use http://localhost:3000. */
+     Put the address of your ONLINE server here (the one on Render). Nothing else in the code needs to change.
+     The page tries, in this order: its own address, then http://localhost:3000 (only when you test on your own computer),
+     then this online address. */
+  const BACKEND_URL = "https://mikegpt-backend.onrender.com";
+
   let API = "";
-  let sameOrigin = false;
-  async function pickAPI() {
-    if (sameOrigin) return;
+  let apiFound = false;
+  async function isServer(base) {
     try {
-      const r = await fetch("/api/health", { cache: "no-store" });
-      sameOrigin = r.ok && (await r.json()).ok === true;
-    } catch { sameOrigin = false; }
-    API = sameOrigin ? "" : "https://mikegpt-backend.onrender.com";
+      const r = await fetch(base + "/api/health", { cache: "no-store" });
+      return r.ok && (await r.json()).ok === true;
+    } catch { return false; }
+  }
+  async function pickAPI() {
+    if (apiFound) return;
+    const onMyComputer = location.protocol === "file:" || /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+    const tries = onMyComputer ? ["", "http://localhost:3000", BACKEND_URL] : ["", BACKEND_URL];
+    for (const base of tries) {
+      if (base === "" && location.protocol === "file:") continue;
+      if (base && await isServer(base)) { API = base; apiFound = true; return; }
+      if (base === "" && await isServer("")) { API = ""; apiFound = true; return; }
+    }
+    API = BACKEND_URL;                       // nothing answered: the next request shows the error message
   }
 
   /* ---------- attachment previews ---------- */
@@ -666,7 +688,9 @@
     });
   };
 
-  const SERVER_DOWN = "⚠️ I can't reach the MIKEgpt server. In VS Code press F5 (or run: npm start), then try again.";
+  const SERVER_DOWN = "⚠️ I can't reach the MIKEgpt server right now. It may be waking up: wait about a minute and try again.";
+
+  const authHeaders = () => ({ "Content-Type": "application/json", ...(user && user.token ? { Authorization: "Bearer " + user.token } : {}) });
 
   async function getReply(text, files = []) {
     try {
@@ -682,7 +706,7 @@
       const payload = await Promise.all(files.map(readFile));   // the files travel with the message
       const res = await fetch(API + "/api/chat", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: authHeaders(),
         body: JSON.stringify({ message: text, history, files: payload, chatId: chat ? chat.id : "" }),
       });
 
@@ -690,6 +714,7 @@
       try { data = await res.json(); } catch {}
 
       if (!res.ok) {
+        if (res.status === 401) setTimeout(() => forceRelogin("Your session ended. Please log in again."), 2500);
         return "⚠️ " + (data.error || "The server answered with an error (" + res.status + ").");
       }
       const reply = data.reply || data.response || data.text || data.answer || data.message;
@@ -715,12 +740,15 @@
       const payload = await Promise.all(files.filter((f) => /^image\//.test(f.type)).map(readFile));
       const res = await fetch(API + "/api/image", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: authHeaders(),
         body: JSON.stringify({ prompt: prompt.replace(/^\/(image|img)\s*/i, ""), files: payload }),
       });
       let data = {};
       try { data = await res.json(); } catch {}
-      if (!res.ok) return { error: "⚠️ " + (data.error || "The server could not make the image (" + res.status + ").") };
+      if (!res.ok) {
+        if (res.status === 401) setTimeout(() => forceRelogin("Your session ended. Please log in again."), 2500);
+        return { error: "⚠️ " + (data.error || "The server could not make the image (" + res.status + ").") };
+      }
       return data.image ? { image: data.image, text: data.text || "" } : { error: "⚠️ No image came back. Try describing it differently." };
     } catch (err) {
       console.error("MIKEgpt image request failed:", err);
@@ -894,7 +922,7 @@
 
     // start a conversation if needed
     if (!activeChat()) {
-      const c = { id: uid(), title: (text || attachments[0].name).slice(0, 36), messages: [] };
+      const c = { id: uid(), title: (text || attachments[0].name).slice(0, 36), messages: [], created: Date.now() };
       chats.push(c);
       activeId = c.id;
       showChatMode(true);
@@ -1092,13 +1120,85 @@
     }, { passive: true });
   }
 
-  /* ---------- 15. Login / logout ---------- */
+  /* ---------- Saved chats in the database (PostgreSQL, through the server) ---------- */
+  // ids the server had the last time, so a chat deleted on another device is not brought back
+  const syncKey = () => "mikegpt-synced:" + String(user?.email || "guest").trim().toLowerCase();
+
+  function chatPayload(c) {
+    return {
+      title: c.title || "",
+      pinned: c.pinned ? 1 : 0,
+      created: c.created || 0,
+      messages: c.messages.map((m) => ({
+        role: m.role,
+        text: m.text || "",
+        ...(m.files && m.files.length ? { files: m.files.map((f) => (typeof f === "string" ? f : { name: f.name, size: f.size, type: f.type, ...(f.thumb ? { thumb: f.thumb } : {}) })) } : {}),
+      })),
+    };
+  }
+  const fromServer = (c) => ({ id: c.id, title: c.title, pinned: !!c.pinned, created: c.created, messages: c.messages });
+
+  async function syncChats() {
+    if (!user || !user.token) return;
+    await pickAPI();
+    for (const c of [...chats]) {
+      const json = JSON.stringify(chatPayload(c));
+      if (synced.get(c.id) === json) continue;
+      try {
+        const r = await fetch(API + "/api/chats/" + encodeURIComponent(c.id), { method: "PUT", headers: authHeaders(), body: json });
+        if (r.ok) synced.set(c.id, json);
+        else if (r.status === 401) return;
+      } catch { return; }                                   // offline: tried again at the next change
+    }
+    for (const id of [...synced.keys()]) {
+      if (chats.some((c) => c.id === id)) continue;
+      try {
+        const r = await fetch(API + "/api/chats/" + encodeURIComponent(id), { method: "DELETE", headers: authHeaders() });
+        if (r.ok || r.status === 404) synced.delete(id);
+      } catch { return; }
+    }
+    store.set(syncKey(), [...synced.keys()]);
+  }
+  function queueSync() {
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => { syncChats().catch(() => {}); }, 700);
+  }
+
+  // bring this account's chats from the database (new device, other browser...) and send up the ones only this browser has
+  async function pullChats() {
+    if (!user || !user.token) return;
+    const mine = user.email;
+    try {
+      await pickAPI();
+      const r = await fetch(API + "/api/chats", { headers: authHeaders() });
+      if (!r.ok) return;
+      const remote = (await r.json()).chats || [];
+      if (!user || user.email !== mine) return;             // logged out / switched account while waiting
+      const remoteIds = new Set(remote.map((c) => c.id));
+      const known = new Set(store.get(syncKey(), []));
+      const byId = new Map(chats.map((c) => [c.id, c]));
+      const localOnly = chats.filter((c) => !remoteIds.has(c.id) && !known.has(c.id));       // made before the database, or offline
+      localOnly.forEach((c, i) => { if (!c.created) c.created = Date.now() - (localOnly.length - i) * 1000; });
+      const fromDb = remote.map((c) => (c.id === activeId && byId.has(c.id) ? byId.get(c.id) : fromServer(c)));
+      chats = [...fromDb, ...localOnly].sort((a, b) => (a.created || 0) - (b.created || 0));
+      synced = new Map(remote.map((c) => [c.id, JSON.stringify(chatPayload(fromServer(c)))]));
+      store.set(chatsKey(), chats);
+      store.set(syncKey(), [...synced.keys()]);
+      if (activeId && !chats.some((c) => c.id === activeId) && !busy) newChat(); else renderRecent();
+      queueSync();                                          // sends localOnly
+    } catch {}
+  }
+
+  /* ---------- 15. Sign up / Login / logout ---------- */
   const gate = $(".gate");
   const appLayout = $(".app-layout");
+  const authBox = $("#auth-box");
+  const authMsg = $("#auth-msg");
   const loginForm = $("#login-form");
+  const signupForm = $("#signup-form");
   const loginBtn = $("#login-btn");
-  const nameField = $("#login-name");
-  const emailField = $("#login-email");
+  const signupBtn = $("#signup-btn");
+  const resendBtn = $("#resend-btn");
   const headingEl = $(".heading");
   const accountName = $(".account-name");
   const accountAvatar = $(".account-avatar");
@@ -1110,21 +1210,191 @@
     headingEl.textContent = name ? `Hello, ${name.split(" ")[0]}` : "Hello, my friend";
   }
 
-  loginForm.addEventListener("submit", async (e) => {
+  function showMsg(text, kind) {
+    authMsg.textContent = text || "";
+    authMsg.className = "auth-msg" + (kind ? " " + kind : "");
+  }
+
+  function setMode(mode) {
+    authBox.dataset.mode = mode;
+    $$(".auth-tabs .tab").forEach((t) => t.classList.toggle("active", t.dataset.mode === mode));
+    $(".auth-tabs").hidden = false;
+    loginForm.hidden = mode !== "login";
+    signupForm.hidden = mode !== "signup";
+    verifyForm.hidden = true;
+    clearInterval(cooldownTimer);
+    showMsg("");
+  }
+  $$(".auth-tabs .tab").forEach((t) => t.addEventListener("click", () => {
+    setMode(t.dataset.mode);
+    (t.dataset.mode === "login" ? $("#login-email") : $("#signup-first")).focus();
+  }));
+
+  // eye buttons: closed eye = password hidden, open eye = password visible (works for every password field)
+  const EYE_CLOSED = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+  const EYE_OPEN = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+  $$(".icon.eye").forEach((eye) => {
+    const toggle = () => {
+      const f = document.getElementById(eye.dataset.for);
+      const show = f.type === "password";
+      f.type = show ? "text" : "password";
+      eye.innerHTML = show ? EYE_OPEN : EYE_CLOSED;
+      eye.setAttribute("aria-label", show ? "Hide password" : "Show password");
+    };
+    eye.addEventListener("click", toggle);
+    eye.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } });
+  });
+
+  // "Don't have an account? Sign up" / "Already have an account? Sign in"
+  $$(".switch-link .link-btn").forEach((b) => b.addEventListener("click", () => {
+    setMode(b.dataset.mode);
+    (b.dataset.mode === "login" ? $("#login-email") : $("#signup-first")).focus();
+  }));
+
+  async function authFetch(route, body) {
+    await pickAPI();
+    let res;
+    try {
+      res = await fetch(API + route, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    } catch {
+      throw new Error("I can't reach the MIKEgpt server right now. It may be waking up: wait about a minute and try again.");
+    }
+    let data = {};
+    try { data = await res.json(); } catch {}
+    if (!res.ok) throw Object.assign(new Error(data.error || "Something went wrong (" + res.status + "). Please try again."), { status: res.status, data });
+    return data;
+  }
+
+  // disables the button while waiting; tells the user if the server is slow to wake up
+  async function withBusy(btn, label, job) {
+    const old = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = label;
+    const t = setTimeout(() => showMsg("The server is waking up… this can take up to a minute.", ""), 6000);
+    try { return await job(); }
+    finally { clearTimeout(t); btn.disabled = false; btn.textContent = old; }
+  }
+
+  // country code + number -> +221771234567 (a number typed with + or 00 is taken as it is)
+  function buildPhone(code, raw) {
+    let v = String(raw || "").replace(/[\s().-]/g, "");
+    if (v.startsWith("00")) v = "+" + v.slice(2);
+    if (!v.startsWith("+")) v = code + v.replace(/^0+/, "");
+    return /^\+\d{8,15}$/.test(v) ? v : "";
+  }
+
+  /* ----- confirm your email: the code we sent ----- */
+  const verifyForm = $("#verify-form");
+  const verifyBtn = $("#verify-btn");
+  let verifyEmail = "";
+  let cooldownTimer = null;
+
+  // the "Send it again" button waits 60 seconds so nobody sends it ten times in a row
+  function startCooldown(seconds = 60) {
+    clearInterval(cooldownTimer);
+    let left = seconds;
+    resendBtn.disabled = true;
+    resendBtn.textContent = `Send it again (${left})`;
+    cooldownTimer = setInterval(() => {
+      left--;
+      if (left <= 0) { clearInterval(cooldownTimer); resendBtn.disabled = false; resendBtn.textContent = "Did not get it? Send it again"; }
+      else resendBtn.textContent = `Send it again (${left})`;
+    }, 1000);
+  }
+
+  function showVerify(email, emailSent = true, message = "") {
+    verifyEmail = email;
+    $("#done-email").textContent = email;
+    $("#done-note").textContent = emailSent === false
+      ? "⚠️ Email sending is not switched on yet on this server, so no email was sent. Ask the owner of the site."
+      : "Open your inbox (look in the Spam folder too) and type the code here.";
+    $(".auth-tabs").hidden = true;
+    loginForm.hidden = true;
+    signupForm.hidden = true;
+    verifyForm.hidden = false;
+    $("#verify-code").value = "";
+    showMsg(message, message ? "ok" : "");
+    startCooldown(60);
+    $("#verify-code").focus();
+  }
+
+  signupForm.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const name = nameField.value.trim();
-    const email = emailField.value.trim();
-    if (!name || !email) return;
+    const firstName = $("#signup-first").value.trim();
+    const lastName = $("#signup-last").value.trim();
+    const email = $("#signup-email").value.trim();
+    const phone = buildPhone($("#signup-code").value, $("#signup-phone").value);
+    const password = $("#signup-password").value;
+    const confirm = $("#signup-confirm").value;
+    if (!firstName || !lastName || !email) return;
+    if (!phone) { showMsg("Please enter a valid phone number (digits only, without the country code).", "error"); $("#signup-phone").focus(); return; }
+    if (password.length < 8) { showMsg("Your password must have at least 8 characters.", "error"); $("#signup-password").focus(); return; }
+    if (password !== confirm) { showMsg("The two passwords are not the same.", "error"); $("#signup-confirm").focus(); return; }
+    showMsg("");
+    try {
+      const d = await withBusy(signupBtn, "Creating…", () => authFetch("/api/auth/signup", { firstName, lastName, email, phone, password, confirm }));
+      if (d.token) { await enterApp(d); toast("Your account is ready. Welcome! 🎉", 4000); }   // like the template: straight in
+      else showVerify(email, d.emailSent);                                                    // only when the server asks for an e-mailed code
+    } catch (err) {
+      if (err.status === 409) {                            // already has an account: go to login
+        setMode("login");
+        $("#login-email").value = email;
+        $("#login-password").focus();
+      }
+      showMsg(err.message, "error");
+    }
+  });
 
-    user = { name, email };
+  verifyForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const code = $("#verify-code").value.trim();
+    if (!code) return;
+    showMsg("");
+    try {
+      const d = await withBusy(verifyBtn, "Checking…", () => authFetch("/api/auth/verify", { email: verifyEmail, code }));
+      verifyForm.hidden = true;
+      await enterApp(d);
+      toast("Your email is confirmed. Welcome! 🎉", 4000);
+    } catch (err) { showMsg(err.message, "error"); $("#verify-code").select(); }
+  });
+
+  resendBtn.addEventListener("click", async () => {
+    resendBtn.disabled = true;
+    try {
+      await authFetch("/api/auth/forgot", { email: verifyEmail });
+      showMsg("Sent again! Check your inbox and the Spam folder. Use the newest code.", "ok");
+      startCooldown(60);
+    } catch (err) { showMsg(err.message, "error"); resendBtn.disabled = false; }
+  });
+
+  $("#verify-back").addEventListener("click", () => {
+    const email = verifyEmail;
+    setMode("login");
+    $("#login-email").value = email;
+    $("#login-password").focus();
+  });
+
+  $("#forgot-btn").addEventListener("click", async () => {
+    const email = $("#login-email").value.trim();
+    if (!email) { showMsg("Type your email above first, then click here again.", "error"); $("#login-email").focus(); return; }
+    showMsg("");
+    try {
+      const d = await authFetch("/api/auth/forgot", { email });
+      if (d.needsVerification) { showVerify(email, d.emailSent, "You never confirmed this email. We sent you a new code."); return; }
+      showMsg(d.emailSent === false ? "Email sending is not switched on yet on this server." : "Done! If this email has an account, a new password was sent to " + email + ". Check your inbox and the Spam folder.", d.emailSent === false ? "error" : "ok");
+    } catch (err) { showMsg(err.message, "error"); }
+  });
+
+  // everything that happens after a successful login (password, code, Google or Apple)
+  async function enterApp(d) {
+    user = { id: d.id, name: d.name, email: d.email, token: d.token };
     store.set("mikegpt-user", user);
-    chats = store.get(chatsKey(), []);   // load THIS account's chats (empty for a new account)
+    synced = new Map();
+    chats = store.get(chatsKey(), []);   // this account's chats on this browser; the database ones are added right after
     newChat();
+    $("#login-password").value = "";
 
-    loginBtn.disabled = true;
-    loginBtn.textContent = "Signing in…";
-    await sleep(reduceMotion ? 0 : 700);
-
+    await sleep(reduceMotion ? 0 : 300);
     gate.classList.add("leaving");
     await sleep(reduceMotion ? 0 : 450);
 
@@ -1135,11 +1405,96 @@
     appLayout.classList.add("enter");
     setTimeout(() => appLayout.classList.remove("enter"), 700);
 
-    loginBtn.disabled = false;
-    loginBtn.textContent = "Login";
-    toast(`Welcome, ${name.split(" ")[0]}! 👋`);
+    toast(`Welcome, ${d.name.split(" ")[0]}! 👋`);
     input.focus();
+    pullChats();
+  }
+
+  loginForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const email = $("#login-email").value.trim();
+    const password = $("#login-password").value;
+    if (!email || !password) return;
+    showMsg("");
+    let d;
+    try { d = await withBusy(loginBtn, "Signing in…", () => authFetch("/api/auth/login", { email, password })); }
+    catch (err) {
+      if (err.data && err.data.needsVerification) { showVerify(email, true, "Please confirm your email first. Type the code we sent you, or send it again."); return; }
+      showMsg(err.message, "error");
+      return;
+    }
+    await enterApp(d);
   });
+
+  // an old red error message disappears as soon as the person starts correcting
+  [loginForm, signupForm, verifyForm].forEach((f) => f.addEventListener("input", () => { if (authMsg.classList.contains("error")) showMsg(""); }));
+
+  /* ----- Continue with Google / Apple ----- */
+  const welcomeToast = (d) => { if (d.newAccount) setTimeout(() => toast(d.emailSent === false ? "Account created. We could not send the password email: use “Forgot your password?” if you want one." : "We also emailed you a password, so you can log in with your email too. 📧", 7000), 1500); };
+  async function socialSignIn(route, body) {
+    showMsg("");
+    try { const d = await authFetch(route, body); await enterApp(d); welcomeToast(d); }
+    catch (err) { showMsg(err.message, "error"); }
+  }
+  const loadScript = (src) => new Promise((resolve, reject) => {
+    const el = document.createElement("script");
+    el.src = src;
+    el.async = true;
+    el.onload = resolve;
+    el.onerror = reject;
+    document.head.appendChild(el);
+  });
+  const showProvider = (name) => { $$('.social-btn[data-provider="' + name + '"]').forEach((b) => (b.hidden = false)); $$(".social-wrap").forEach((w) => (w.hidden = false)); };
+
+  let socialStarted = false;
+  async function setupSocial() {
+    if (socialStarted) return;
+    socialStarted = true;
+    let cfg = {};
+    try { await pickAPI(); cfg = await (await fetch(API + "/api/config")).json(); } catch { socialStarted = false; return; }
+    if (cfg.googleClientId) {
+      try {
+        await loadScript("https://accounts.google.com/gsi/client");
+        const client = google.accounts.oauth2.initTokenClient({
+          client_id: cfg.googleClientId,
+          scope: "openid email profile",
+          callback: (r) => { if (r && r.access_token) socialSignIn("/api/auth/google", { accessToken: r.access_token }); },
+          error_callback: () => {},                             // the window was closed
+        });
+        $$('.social-btn[data-provider="google"]').forEach((b) => b.addEventListener("click", () => client.requestAccessToken()));
+        showProvider("google");
+      } catch {}
+    }
+    if (cfg.appleClientId) {
+      try {
+        await loadScript("https://appleid.cdn-apple.com/appleauth/static/jsapi/appleid/1/en_US/appleid.auth.js");
+        AppleID.auth.init({ clientId: cfg.appleClientId, scope: "name email", redirectURI: cfg.appleRedirectUri || location.origin, usePopup: true });
+        $$('.social-btn[data-provider="apple"]').forEach((b) => b.addEventListener("click", async () => {
+          try {
+            const r = await AppleID.auth.signIn();
+            const n = r.user && r.user.name ? { firstName: r.user.name.firstName, lastName: r.user.name.lastName } : undefined;
+            socialSignIn("/api/auth/apple", { idToken: r.authorization.id_token, user: n });
+          } catch {}                                            // the window was closed
+        }));
+        showProvider("apple");
+      } catch {}
+    }
+  }
+
+  // back to the login card (logout, or a session that ended)
+  function forceRelogin(message) {
+    try { localStorage.removeItem("mikegpt-user"); } catch {}
+    user = null;
+    chats = [];                          // nothing of the previous account stays on screen
+    synced = new Map();
+    newChat();
+    loginForm.reset();
+    document.documentElement.classList.remove("logged-in");
+    applyUser();
+    setMode("login");
+    setupSocial();                       // the buttons are set up even if the page was opened already logged in
+    if (message) showMsg(message, "error");
+  }
 
   let logoutArmed = false;
   $(".account-profile")?.addEventListener("click", () => {
@@ -1150,17 +1505,44 @@
       return;
     }
     logoutArmed = false;
-    try { localStorage.removeItem("mikegpt-user"); } catch {}
-    user = null;
-    chats = [];                          // nothing of the previous account stays on screen
-    newChat();
-    loginForm.reset();
-    document.documentElement.classList.remove("logged-in");
-    applyUser();
+    forceRelogin();
   });
+
+  /* ---------- Phones and tablets: the chat list opens from a menu button ---------- */
+  (function mobileNav() {
+    const layout = $(".app-layout");
+    const side = $(".sidebar");
+    if (!layout || !side) return;
+    const BARS = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>';
+    const PLUS = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>';
+    const bar = document.createElement("div");
+    bar.className = "mobile-bar";
+    bar.innerHTML = '<button type="button" class="menu-btn" id="menu-btn" aria-label="Open the chat list">' + BARS + '</button><span class="mobile-title">MIKEgpt</span><button type="button" class="menu-btn" id="mobile-new" aria-label="New chat">' + PLUS + '</button>';
+    const back = document.createElement("div");
+    back.className = "drawer-backdrop";
+    layout.prepend(bar);
+    layout.appendChild(back);
+    const setOpen = (open) => layout.classList.toggle("nav-open", open);
+    $("#menu-btn").addEventListener("click", () => setOpen(!layout.classList.contains("nav-open")));
+    back.addEventListener("click", () => setOpen(false));
+    $("#mobile-new").addEventListener("click", () => { const b = $("#new-chat-btn"); if (b) b.click(); setOpen(false); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") setOpen(false); });
+    // choosing a chat, "New chat" or "Generate Images" closes the list (but not the 3-dots menu or renaming)
+    side.addEventListener("click", (e) => {
+      if (e.target.closest(".dots-btn, .rename-input, .account-profile")) return;
+      if (e.target.closest(".recent-item, .new-chat-btn, .nav-item")) setOpen(false);
+    });
+    // a wide screen again (rotating a tablet): make sure nothing stays "open"
+    window.matchMedia("(min-width: 861px)").addEventListener("change", (m) => { if (m.matches) setOpen(false); });
+  })();
 
   /* ---------- 16. Boot ---------- */
   applyUser();
   renderRecent();
-  if (user) input.focus(); else nameField.focus();
+  if (user) { input.focus(); pullChats(); }
+  else {
+    setMode("login");
+    setupSocial();
+    if (legacySession) showMsg("We added passwords to protect your account. Please sign up (or log in) to continue. Your old chats stay with the same email.", "ok");
+  }
 })();

@@ -39,8 +39,9 @@ html:not(.logged-in) .app-layout { display: none; }
     z-index: 50;
     display: flex;
     justify-content: center;
-    align-items: center;
+    align-items: flex-start;
     overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
     background: #050a2a;
 }
 
@@ -86,8 +87,10 @@ html:not(.logged-in) .app-layout { display: none; }
 .login-box {
     position: relative;
     z-index: 1;
-    width: 400px;
-    height: 450px;
+    width: min(400px, 94vw);
+    min-height: 450px;
+    margin: auto;
+    padding: 26px 0;
     border: 2px solid rgba(255, 255, 255, .5);
     border-radius: 20px;
     display: flex;
@@ -108,8 +111,8 @@ html:not(.logged-in) .app-layout { display: none; }
 
 .input-box {
     position: relative;
-    width: 310px;
-    margin: 30px 0;
+    width: min(310px, 80vw);
+    margin: 24px 0;
     border-bottom: 2px solid #fff;
 }
 
@@ -125,7 +128,7 @@ html:not(.logged-in) .app-layout { display: none; }
 }
 
 .input-box input:focus ~ label,
-.input-box input:valid ~ label {
+.input-box input:not(:placeholder-shown) ~ label {
     top: 6px;
     font-size: .8em;
 }
@@ -182,6 +185,7 @@ html:not(.logged-in) .app-layout { display: none; }
     .login-box {
         width: 100%;
         min-height: 100vh;
+        min-height: 100dvh;
         height: auto;
         border: none;
         border-radius: 0;
@@ -512,18 +516,6 @@ button:active { transform: scale(0.92); }
 }
 
 /* Responsive */
-@media (max-width: 768px) {
-    .sidebar { width: 70px; }
-    .sidebar .logo-name,
-    .sidebar .new-chat-btn span,
-    .sidebar .nav-item span,
-    .sidebar .recent-container,
-    .sidebar .account-name { display: none; }
-    .prompt-container { left: 70px; }
-    .app-header .heading { font-size: 2.2rem; }
-    .app-header .sub-heading { font-size: 1.6rem; }
-}
-
 /* ======= RECENT LIST: THREE DOTS + MENU ======= */
 .recent-item { position: relative; }
 
@@ -646,3 +638,293 @@ button:active { transform: scale(0.92); }
 }
 .modal-actions .m-delete { background: #dc2626; border-color: #dc2626; color: #fff; }
 .modal-actions .m-delete:hover { background: #ef4444; }
+
+/* ======= SIGN UP / LOGIN CARD ======= */
+.auth-wrap { width: min(310px, 80vw); }
+.auth-form[hidden], .auth-done[hidden], .auth-tabs[hidden], .social-wrap[hidden], .social-btn[hidden] { display: none !important; }
+.auth-tabs { display: flex; gap: 6px; margin-bottom: 8px; }
+.login-box .tab {
+    flex: 1; height: 36px; background: transparent; color: rgba(255, 255, 255, .75);
+    border-radius: 0; border-bottom: 2px solid transparent; font-size: .95em; font-weight: 500;
+}
+.login-box .tab:hover { background: transparent; color: #fff; }
+.login-box .tab.active { color: #fff; font-weight: 700; border-bottom-color: #fff; }
+.input-box .icon.eye { cursor: pointer; z-index: 2; }
+.input-box .icon.eye { top: 0; height: 50px; line-height: 1; display: flex; align-items: center; justify-content: center; user-select: none; opacity: .9; }
+.input-box .icon.eye:hover { opacity: 1; }
+.input-box .icon.eye svg { display: block; pointer-events: none; }
+.login-box .link-btn {
+    display: block; width: auto; height: auto; margin: 14px auto 0; padding: 2px 4px;
+    background: transparent; color: #fff; border-radius: 6px; font-size: .85em; font-weight: 400; text-decoration: underline;
+}
+.login-box .link-btn:hover { background: transparent; opacity: .8; }
+.auth-form .hint, .auth-done .hint { color: rgba(255, 255, 255, .8); font-size: .78em; line-height: 1.4; margin: -10px 0 16px; text-align: center; }
+.auth-done { text-align: center; color: #fff; }
+.auth-done .big { font-size: 2.6em; margin-bottom: 4px; }
+.auth-done p { margin: 10px 0 18px; line-height: 1.5; word-break: break-all; }
+.auth-done .hint { margin: 0 0 18px; word-break: normal; }
+.auth-msg { min-height: 1.3em; margin-top: 14px; font-size: .88em; line-height: 1.4; text-align: center; color: #fff; }
+.auth-msg.error { color: #ffd0d0; }
+.auth-msg.ok { color: #c9ffd9; }
+
+/* ======= SIGN UP FORM EXTRAS ======= */
+.row2 { display: flex; gap: 14px; width: 100%; }
+.row2 .input-box { width: auto; flex: 1; min-width: 0; }
+.row2 .input-box input { padding-right: 5px; }
+.select-box { position: relative; width: min(310px, 80vw); margin: 24px 0 0; }
+.select-box label { display: block; font-size: .8em; color: #fff; margin-left: 5px; }
+.select-box select {
+    width: 100%; height: 42px; background: transparent; color: #fff; border: none; border-bottom: 2px solid #fff;
+    outline: none; font-size: 1em; padding: 0 5px; cursor: pointer; appearance: none; -webkit-appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right 8px center;
+}
+.select-box select option { color: #0b1224; background: #fff; }
+.or { display: flex; align-items: center; gap: 10px; margin: 18px 0 14px; color: #fff; font-size: .85em; }
+.or::before, .or::after { content: ""; flex: 1; height: 1px; background: rgba(255, 255, 255, .55); }
+#resend-btn:disabled { opacity: .7; cursor: default; text-decoration: none; }
+
+/* Chrome autofill paints the fields light blue and hides the white text: keep them see-through */
+.input-box input:-webkit-autofill,
+.input-box input:-webkit-autofill:hover,
+.input-box input:-webkit-autofill:focus,
+.input-box input:-webkit-autofill:active {
+    -webkit-text-fill-color: #fff;
+    caret-color: #fff;
+    transition: background-color 600000s 0s, color 600000s 0s;
+    box-shadow: 0 0 0 1000px transparent inset;
+}
+.input-box input:-webkit-autofill ~ label { top: 6px; font-size: .8em; }
+
+/* ======= "or continue with" Google / Apple, links under the buttons, code field ======= */
+.social-row { display: flex; gap: 10px; }
+.login-box .social-btn {
+    flex: 1; width: auto; height: 44px; display: flex; align-items: center; justify-content: center; gap: 9px;
+    background: #fff; color: #111; border-radius: 40px; font-size: .95em; font-weight: 500; cursor: pointer;
+}
+.login-box .social-btn:hover { background: #eef2ff; }
+.social-btn svg { width: 20px; height: 20px; flex: none; }
+.switch-link { margin: 16px 0 0; text-align: center; color: #fff; font-size: .88em; }
+.login-box .switch-link .link-btn { display: inline; margin: 0; padding: 0 2px; font-size: 1em; font-weight: 600; }
+.auth-done .input-box { margin: 6px 0 18px; text-align: left; }
+.auth-done .input-box input { letter-spacing: 2px; text-transform: uppercase; }
+.auth-done .hint:empty { display: none; }
+
+/* ======= PHONES AND SMALL TABLETS: the chat list slides in from a menu button ======= */
+.mobile-bar, .drawer-backdrop { display: none; }
+
+@media (max-width: 860px) {
+    .app-layout { height: 100vh; height: 100dvh; }
+    .main-content { height: 100vh; height: 100dvh; width: 100%; padding-top: 56px; }
+
+    .mobile-bar {
+        display: flex; position: fixed; top: 0; left: 0; right: 0; height: 56px; z-index: 90;
+        align-items: center; justify-content: space-between; padding: 0 10px;
+        background: linear-gradient(180deg, var(--bg-primary) 65%, transparent);
+    }
+    .mobile-title { font-weight: 600; font-size: 1.05rem; color: var(--text-primary); }
+    .menu-btn {
+        width: 42px; height: 42px; display: grid; place-items: center; border: none; border-radius: 12px;
+        background: transparent; color: var(--text-primary); cursor: pointer;
+    }
+    .menu-btn:hover, .menu-btn:active { background: var(--bg-hover); }
+
+    .sidebar {
+        position: fixed; top: 0; left: 0; bottom: 0; z-index: 130;
+        width: min(300px, 86vw); overflow-y: auto;
+        padding-bottom: max(16px, env(safe-area-inset-bottom));
+        transform: translateX(-105%); transition: transform .25s ease; box-shadow: none;
+    }
+    .app-layout.nav-open .sidebar { transform: none; box-shadow: 0 0 50px rgba(0, 0, 0, .6); }
+    .drawer-backdrop {
+        display: block; position: fixed; inset: 0; z-index: 120; background: rgba(0, 0, 0, .55);
+        opacity: 0; pointer-events: none; transition: opacity .2s ease;
+    }
+    .app-layout.nav-open .drawer-backdrop { opacity: 1; pointer-events: auto; }
+
+    .prompt-container { left: 0; padding: 10px 10px max(14px, env(safe-area-inset-bottom)); }
+    .prompt-wrapper { gap: 8px; }
+    .prompt-form { min-width: 0; padding: 6px 8px 6px 16px; }
+    .prompt-input { min-width: 0; font-size: 1rem; }
+    .theme-toggled-btn, .delete-btn { width: 40px; height: 40px; font-size: 1.15rem; }
+
+    .app-header .heading { font-size: 2.2rem; }
+    .app-header .sub-heading { font-size: 1.6rem; }
+}
+
+@media (max-width: 600px) {
+    .msg { gap: 8px; }
+    .msg .avatar, .avatar { width: 28px; height: 28px; font-size: .8rem; }
+    .msg-col { max-width: calc(100% - 38px); }
+    .bubble { padding: 10px 14px; }
+    .app-header .heading { font-size: 1.9rem; }
+    .app-header .sub-heading { font-size: 1.35rem; }
+}
+
+@media (max-width: 380px) {
+    .prompt-form { padding-left: 12px; }
+    .prompt-action { gap: 0; }
+}
+
+/* ======= LOGIN / REGISTER ON EVERY SCREEN: the card scrolls when the screen is shorter than the card ======= */
+.auth-form .input-box { margin: 20px 0; }
+.auth-form .select-box { margin-top: 18px; }
+@media (max-height: 820px) {
+    .login-box { padding: 18px 0; }
+    .login-box h2 { font-size: 1.7em; }
+    .auth-form .input-box { margin: 14px 0; }
+    .auth-form .select-box { margin-top: 12px; }
+    .auth-tabs { margin-bottom: 2px; }
+}
+@media (max-width: 600px) {
+    .auth-wrap { width: min(340px, 86vw); }
+    .select-box { width: 100%; }
+    .row2 { gap: 12px; }
+}
+
+/* ======= BEAUTY LAYER: the aurora picture behind the whole app, glass panels, soft glow ======= */
+:root {
+    --glass: rgba(10, 24, 70, .40);
+    --glass-strong: rgba(8, 18, 54, .66);
+    --glass-line: rgba(255, 255, 255, .16);
+    --glow-blue: rgba(70, 150, 255, .45);
+}
+html[data-theme="light"] {
+    --glass: rgba(255, 255, 255, .60);
+    --glass-strong: rgba(255, 255, 255, .86);
+    --glass-line: rgba(70, 100, 190, .22);
+    --glow-blue: rgba(60, 120, 255, .30);
+}
+
+html.logged-in body::before {
+    content: ""; position: fixed; inset: -3%; z-index: -1; pointer-events: none;
+    background: #040a2c url("bg-app.jpg") center bottom / cover no-repeat;
+    animation: appDrift 45s ease-in-out infinite alternate; will-change: transform;
+}
+html.logged-in html[data-theme="light"] body::before { background-color: #eef3ff; background-image: url("bg-app-light.jpg"); }
+html.logged-in body::after {
+    content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background:
+        radial-gradient(120% 85% at 50% -10%, rgba(2, 6, 26, .10) 35%, rgba(2, 6, 26, .55) 100%),
+        linear-gradient(180deg, rgba(3, 8, 30, .18), rgba(3, 8, 30, .42));
+}
+html.logged-in html[data-theme="light"] body::after { background: radial-gradient(120% 85% at 50% -10%, rgba(255, 255, 255, 0) 40%, rgba(220, 232, 255, .45) 100%); }
+@keyframes appDrift { from { transform: scale(1) translate3d(0, 0, 0); } to { transform: scale(1.07) translate3d(-1.4%, -1.2%, 0); } }
+
+.app-layout { background: transparent; }
+
+/* sidebar: frosted glass */
+.sidebar {
+    background: var(--glass);
+    -webkit-backdrop-filter: blur(24px) saturate(160%); backdrop-filter: blur(24px) saturate(160%);
+    border-right: 1px solid var(--glass-line);
+    box-shadow: 12px 0 50px rgba(0, 10, 60, .28);
+}
+.new-chat-btn {
+    background: linear-gradient(135deg, rgba(60, 110, 255, .60), rgba(70, 195, 255, .38));
+    border: 1px solid rgba(255, 255, 255, .30);
+    box-shadow: 0 6px 22px rgba(30, 100, 255, .30);
+    transition: transform .2s ease, box-shadow .2s ease, filter .2s ease;
+}
+.new-chat-btn:hover { transform: translateY(-1px); box-shadow: 0 10px 30px var(--glow-blue); filter: brightness(1.1); }
+.nav-item:hover, .account-profile:hover { background: rgba(255, 255, 255, .09); color: var(--text-primary); }
+body .recent-item.active { background: linear-gradient(90deg, rgba(70, 130, 255, .38), rgba(70, 130, 255, .10)); box-shadow: inset 3px 0 0 #6cb4ff; }
+body .recent-item:hover:not(.active) { background: rgba(255, 255, 255, .07); }
+
+/* messages */
+body .msg.bot .bubble {
+    background: var(--glass);
+    -webkit-backdrop-filter: blur(16px) saturate(150%); backdrop-filter: blur(16px) saturate(150%);
+    border: 1px solid var(--glass-line);
+    box-shadow: 0 10px 34px rgba(0, 12, 70, .30);
+}
+body .msg.user .bubble {
+    background: linear-gradient(135deg, #2b3dff 0%, #3f8bff 60%, #46b8ff 100%);
+    box-shadow: 0 8px 28px rgba(40, 110, 255, .40), inset 0 1px 0 rgba(255, 255, 255, .25);
+}
+body .bubble pre { border: 1px solid rgba(255, 255, 255, .08); }
+
+/* the question box */
+body .prompt-container { background: linear-gradient(180deg, transparent 0%, rgba(3, 8, 30, .55) 48%); }
+html[data-theme="light"] body .prompt-container { background: linear-gradient(180deg, transparent 0%, rgba(236, 243, 255, .85) 48%); }
+.prompt-form {
+    background: var(--glass);
+    -webkit-backdrop-filter: blur(20px) saturate(160%); backdrop-filter: blur(20px) saturate(160%);
+    border: 1px solid rgba(255, 255, 255, .22);
+    box-shadow: 0 12px 44px rgba(0, 20, 100, .38), inset 0 1px 0 rgba(255, 255, 255, .14);
+}
+.prompt-form:focus-within { border-color: rgba(130, 205, 255, .85); box-shadow: 0 0 0 3px rgba(80, 160, 255, .24), 0 14px 48px var(--glow-blue); }
+.theme-toggled-btn, .delete-btn {
+    background: var(--glass); border: 1px solid var(--glass-line);
+    -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+    box-shadow: 0 8px 26px rgba(0, 20, 100, .30);
+    transition: transform .2s ease, box-shadow .2s ease, color .2s ease;
+}
+.theme-toggled-btn:hover, .delete-btn:hover { transform: translateY(-2px); box-shadow: 0 12px 30px var(--glow-blue); }
+body .emoji-picker, body .modal, body .toast { background: var(--glass-strong); -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px); border-color: var(--glass-line); }
+
+/* greeting: the colours slowly flow */
+.heading, .sub-heading { background-size: 220% 100%; animation: flowText 9s ease-in-out infinite alternate; }
+@keyframes flowText { from { background-position: 0% 50%; } to { background-position: 100% 50%; } }
+
+/* details */
+* { scrollbar-width: thin; scrollbar-color: rgba(140, 185, 255, .35) transparent; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: rgba(140, 185, 255, .32); border-radius: 8px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(160, 205, 255, .55); }
+::selection { background: rgba(80, 150, 255, .45); }
+
+@media (max-width: 860px) {
+    .sidebar { background: var(--glass-strong); }   /* the slide-in list stays easy to read */
+}
+@media (prefers-reduced-motion: reduce) {
+    html.logged-in body::before, .heading, .sub-heading { animation: none; }
+}
+
+/* ======= LOGIN: more depth and light ======= */
+.gate::after {
+    content: ""; position: fixed; inset: 0; pointer-events: none;
+    background:
+        radial-gradient(70% 55% at 50% 118%, rgba(130, 225, 255, .38), transparent 70%),
+        radial-gradient(130% 90% at 50% -18%, rgba(2, 6, 30, .72), transparent 62%);
+}
+.gate .login-box {
+    background: linear-gradient(160deg, rgba(255, 255, 255, .17), rgba(255, 255, 255, .05));
+    -webkit-backdrop-filter: blur(22px) saturate(165%); backdrop-filter: blur(22px) saturate(165%);
+    box-shadow: 0 30px 90px rgba(0, 10, 60, .55), inset 0 1px 0 rgba(255, 255, 255, .42), inset 0 -1px 0 rgba(255, 255, 255, .08);
+}
+@media (min-width: 601px) { .gate .login-box { border: 1px solid rgba(255, 255, 255, .38); } }
+
+.auth-logo { display: grid; place-items: center; margin: 0 0 8px; }
+.auth-logo img {
+    width: 66px; height: 66px; border-radius: 50%; object-fit: cover;
+    border: 2px solid rgba(255, 255, 255, .8);
+    box-shadow: 0 0 0 7px rgba(255, 255, 255, .12), 0 12px 34px rgba(0, 30, 130, .55);
+    animation: logoFloat 6s ease-in-out infinite;
+}
+@keyframes logoFloat { 50% { transform: translateY(-4px); } }
+#auth-box[data-mode="signup"] .auth-logo, #auth-box .auth-wrap:has(#verify-form:not([hidden])) .auth-logo { display: none; }
+
+.auth-form, .auth-done { animation: fadeUp .5s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes fadeUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+
+.input-box { transition: border-color .25s ease, box-shadow .25s ease; }
+.input-box:focus-within { border-bottom-color: #c8ecff; box-shadow: 0 10px 18px -12px rgba(160, 225, 255, .95); }
+.login-box .tab { transition: color .2s ease, border-color .2s ease; }
+
+.login-box button[type="submit"] {
+    position: relative; overflow: hidden;
+    background: linear-gradient(135deg, #ffffff, #d9f1ff);
+    box-shadow: 0 10px 26px rgba(0, 40, 150, .38);
+    transition: transform .2s ease, box-shadow .2s ease;
+}
+.login-box button[type="submit"]::after {
+    content: ""; position: absolute; top: 0; left: -130%; width: 55%; height: 100%;
+    background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .95), transparent);
+    transform: skewX(-20deg); transition: left .7s ease;
+}
+.login-box button[type="submit"]:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 14px 34px rgba(0, 70, 220, .48); }
+.login-box button[type="submit"]:hover:not(:disabled)::after { left: 150%; }
+.login-box .social-btn { transition: transform .2s ease, box-shadow .2s ease, background .2s ease; box-shadow: 0 6px 18px rgba(0, 30, 120, .25); }
+.login-box .social-btn:hover { transform: translateY(-2px); box-shadow: 0 12px 26px rgba(0, 50, 190, .38); }
+@media (prefers-reduced-motion: reduce) { .auth-logo img, .auth-form, .auth-done { animation: none; } }

@@ -7,7 +7,7 @@
     <link rel="stylesheet" href="style.css">
     <!-- Runs before first paint so a logged-in user never sees a login flash -->
     <script>
-        try { if (localStorage.getItem("mikegpt-user")) document.documentElement.classList.add("logged-in"); } catch (e) {}
+        try { var u = JSON.parse(localStorage.getItem("mikegpt-user") || "null"); if (u && u.token) document.documentElement.classList.add("logged-in"); } catch (e) {}
     </script>
     <script src="script.js" defer></script>
 </head>
@@ -15,21 +15,151 @@
 
     <!-- ================= LOGIN GATE ================= -->
     <section class="gate">
-        <div class="login-box">
-            <form id="login-form" autocomplete="on">
-                <h2>Login</h2>
-                <div class="input-box">
-                    <span class="icon"><ion-icon name="person"></ion-icon></span>
-                    <input type="text" id="login-name" name="name" required autocomplete="name">
-                    <label for="login-name">Name</label>
+        <div class="login-box" id="auth-box" data-mode="login">
+            <div class="auth-wrap">
+
+                <div class="auth-logo"><img src="image3.jpg" alt="MIKEgpt" width="66" height="66"></div>
+
+                <div class="auth-tabs" role="tablist">
+                    <button type="button" class="tab active" data-mode="login">Login</button>
+                    <button type="button" class="tab" data-mode="signup">Sign up</button>
                 </div>
-                <div class="input-box">
-                    <span class="icon"><ion-icon name="mail"></ion-icon></span>
-                    <input type="email" id="login-email" name="email" required autocomplete="email">
-                    <label for="login-email">Email</label>
-                </div>
-                <button type="submit" id="login-btn">Login</button>
-            </form>
+
+                <!-- LOGIN -->
+                <form id="login-form" class="auth-form" autocomplete="on">
+                    <h2>Login</h2>
+                    <div class="input-box">
+                        <span class="icon"><ion-icon name="mail"></ion-icon></span>
+                        <input type="email" id="login-email" name="email" placeholder=" " required autocomplete="email">
+                        <label for="login-email">Email</label>
+                    </div>
+                    <div class="input-box">
+                        <span class="icon eye" data-for="login-password" role="button" tabindex="0" aria-label="Show password" title="Show / hide password"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg></span>
+                        <input type="password" id="login-password" name="password" placeholder=" " required autocomplete="current-password">
+                        <label for="login-password">Password</label>
+                    </div>
+                    <button type="submit" id="login-btn">Login</button>
+                    <button type="button" class="link-btn" id="forgot-btn">Forgot your password? Send it again</button>
+                    <div class="social-wrap" hidden>
+                        <div class="or"><span>or continue with</span></div>
+                        <div class="social-row">
+                            <button type="button" class="social-btn" data-provider="google" hidden><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg><span>Google</span></button>
+                            <button type="button" class="social-btn" data-provider="apple" hidden><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z"/></svg><span>Apple</span></button>
+                        </div>
+                    </div>
+                </form>
+
+                <!-- SIGN UP -->
+                <form id="signup-form" class="auth-form" autocomplete="on" hidden>
+                    <h2>Create account</h2>
+                    <div class="row2">
+                        <div class="input-box">
+                            <input type="text" id="signup-first" name="given-name" placeholder=" " required autocomplete="given-name" maxlength="40">
+                            <label for="signup-first">First name</label>
+                        </div>
+                        <div class="input-box">
+                            <input type="text" id="signup-last" name="family-name" placeholder=" " required autocomplete="family-name" maxlength="40">
+                            <label for="signup-last">Last name</label>
+                        </div>
+                    </div>
+                    <div class="input-box">
+                        <span class="icon"><ion-icon name="mail"></ion-icon></span>
+                        <input type="email" id="signup-email" name="email" placeholder=" " required autocomplete="email">
+                        <label for="signup-email">Email</label>
+                    </div>
+                    <div class="select-box">
+                        <label for="signup-code">Country code</label>
+                        <select id="signup-code" aria-label="Country code">
+                            <option value="+221" selected>Senegal (+221)</option>
+                            <option value="+33">France (+33)</option>
+                            <option value="+225">Côte d'Ivoire (+225)</option>
+                            <option value="+223">Mali (+223)</option>
+                            <option value="+224">Guinea (+224)</option>
+                            <option value="+245">Guinea-Bissau (+245)</option>
+                            <option value="+220">Gambia (+220)</option>
+                            <option value="+222">Mauritania (+222)</option>
+                            <option value="+226">Burkina Faso (+226)</option>
+                            <option value="+227">Niger (+227)</option>
+                            <option value="+228">Togo (+228)</option>
+                            <option value="+229">Benin (+229)</option>
+                            <option value="+237">Cameroon (+237)</option>
+                            <option value="+241">Gabon (+241)</option>
+                            <option value="+242">Congo (+242)</option>
+                            <option value="+243">DR Congo (+243)</option>
+                            <option value="+234">Nigeria (+234)</option>
+                            <option value="+233">Ghana (+233)</option>
+                            <option value="+212">Morocco (+212)</option>
+                            <option value="+213">Algeria (+213)</option>
+                            <option value="+216">Tunisia (+216)</option>
+                            <option value="+20">Egypt (+20)</option>
+                            <option value="+27">South Africa (+27)</option>
+                            <option value="+254">Kenya (+254)</option>
+                            <option value="+251">Ethiopia (+251)</option>
+                            <option value="+250">Rwanda (+250)</option>
+                            <option value="+261">Madagascar (+261)</option>
+                            <option value="+230">Mauritius (+230)</option>
+                            <option value="+509">Haiti (+509)</option>
+                            <option value="+1">United States / Canada (+1)</option>
+                            <option value="+44">United Kingdom (+44)</option>
+                            <option value="+49">Germany (+49)</option>
+                            <option value="+32">Belgium (+32)</option>
+                            <option value="+41">Switzerland (+41)</option>
+                            <option value="+34">Spain (+34)</option>
+                            <option value="+39">Italy (+39)</option>
+                            <option value="+351">Portugal (+351)</option>
+                            <option value="+31">Netherlands (+31)</option>
+                            <option value="+90">Turkey (+90)</option>
+                            <option value="+961">Lebanon (+961)</option>
+                            <option value="+966">Saudi Arabia (+966)</option>
+                            <option value="+971">United Arab Emirates (+971)</option>
+                            <option value="+91">India (+91)</option>
+                            <option value="+86">China (+86)</option>
+                            <option value="+55">Brazil (+55)</option>
+                        </select>
+                    </div>
+                    <div class="input-box">
+                        <span class="icon"><ion-icon name="logo-whatsapp"></ion-icon></span>
+                        <input type="tel" id="signup-phone" name="tel-national" placeholder=" " required autocomplete="tel-national" inputmode="tel">
+                        <label for="signup-phone">Phone number (WhatsApp)</label>
+                    </div>
+                    <div class="input-box">
+                        <span class="icon eye" data-for="signup-password" role="button" tabindex="0" aria-label="Show password" title="Show / hide password"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg></span>
+                        <input type="password" id="signup-password" name="new-password" placeholder=" " required minlength="8" autocomplete="new-password">
+                        <label for="signup-password">Password (8+ characters)</label>
+                    </div>
+                    <div class="input-box">
+                        <span class="icon eye" data-for="signup-confirm" role="button" tabindex="0" aria-label="Show password" title="Show / hide password"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg></span>
+                        <input type="password" id="signup-confirm" name="confirm-password" placeholder=" " required minlength="8" autocomplete="new-password">
+                        <label for="signup-confirm">Confirm password</label>
+                    </div>
+                    <button type="submit" id="signup-btn">Register</button>
+                    <div class="social-wrap" hidden>
+                        <div class="or"><span>or continue with</span></div>
+                        <div class="social-row">
+                            <button type="button" class="social-btn" data-provider="google" hidden><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg><span>Google</span></button>
+                            <button type="button" class="social-btn" data-provider="apple" hidden><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z"/></svg><span>Apple</span></button>
+                        </div>
+                    </div>
+                    <p class="switch-link">Already have an account? <button type="button" class="link-btn" data-mode="login">Sign in</button></p>
+                </form>
+
+                <!-- CONFIRM YOUR EMAIL -->
+                <form id="verify-form" class="auth-done" hidden>
+                    <div class="big">✉️</div>
+                    <h2>Check your email</h2>
+                    <p>We sent a confirmation code to<br><b id="done-email"></b></p>
+                    <div class="input-box">
+                        <input type="text" id="verify-code" name="one-time-code" placeholder=" " required autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="20">
+                        <label for="verify-code">Code (like MK-7Q2-X9T-4R)</label>
+                    </div>
+                    <p id="done-note" class="hint"></p>
+                    <button type="submit" id="verify-btn">Confirm</button>
+                    <button type="button" class="link-btn" id="resend-btn" disabled>Send it again</button>
+                    <button type="button" class="link-btn" id="verify-back">Back</button>
+                </form>
+
+                <p id="auth-msg" class="auth-msg" role="alert"></p>
+            </div>
         </div>
     </section>
 
