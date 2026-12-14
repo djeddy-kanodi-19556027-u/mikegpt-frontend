@@ -355,18 +355,6 @@ button:active { transform: scale(0.92); }
 }
 
 /* Responsive */
-@media (max-width: 768px) {
-    .sidebar { width: 70px; }
-    .sidebar .logo-name,
-    .sidebar .new-chat-btn span,
-    .sidebar .nav-item span,
-    .sidebar .recent-container,
-    .sidebar .account-name { display: none; }
-    .prompt-container { left: 70px; }
-    .app-header .heading { font-size: 2.2rem; }
-    .app-header .sub-heading { font-size: 1.6rem; }
-}
-
 /* ======= RECENT LIST: THREE DOTS + MENU ======= */
 .recent-item { position: relative; }
 
@@ -489,3 +477,159 @@ button:active { transform: scale(0.92); }
 }
 .modal-actions .m-delete { background: #dc2626; border-color: #dc2626; color: #fff; }
 .modal-actions .m-delete:hover { background: #ef4444; }
+
+/* ======= PHONES AND SMALL TABLETS: the chat list slides in from a menu button ======= */
+.mobile-bar, .drawer-backdrop { display: none; }
+
+@media (max-width: 860px) {
+    .app-layout { height: 100vh; height: 100dvh; }
+    .main-content { height: 100vh; height: 100dvh; width: 100%; padding-top: 56px; }
+
+    .mobile-bar {
+        display: flex; position: fixed; top: 0; left: 0; right: 0; height: 56px; z-index: 90;
+        align-items: center; justify-content: space-between; padding: 0 10px;
+        background: linear-gradient(180deg, var(--bg-primary) 65%, transparent);
+    }
+    .mobile-title { font-weight: 600; font-size: 1.05rem; color: var(--text-primary); }
+    .menu-btn {
+        width: 42px; height: 42px; display: grid; place-items: center; border: none; border-radius: 12px;
+        background: transparent; color: var(--text-primary); cursor: pointer;
+    }
+    .menu-btn:hover, .menu-btn:active { background: var(--bg-hover); }
+
+    .sidebar {
+        position: fixed; top: 0; left: 0; bottom: 0; z-index: 130;
+        width: min(300px, 86vw); overflow-y: auto;
+        padding-bottom: max(16px, env(safe-area-inset-bottom));
+        transform: translateX(-105%); transition: transform .25s ease; box-shadow: none;
+    }
+    .app-layout.nav-open .sidebar { transform: none; box-shadow: 0 0 50px rgba(0, 0, 0, .6); }
+    .drawer-backdrop {
+        display: block; position: fixed; inset: 0; z-index: 120; background: rgba(0, 0, 0, .55);
+        opacity: 0; pointer-events: none; transition: opacity .2s ease;
+    }
+    .app-layout.nav-open .drawer-backdrop { opacity: 1; pointer-events: auto; }
+
+    .prompt-container { left: 0; padding: 10px 10px max(14px, env(safe-area-inset-bottom)); }
+    .prompt-wrapper { gap: 8px; }
+    .prompt-form { min-width: 0; padding: 6px 8px 6px 16px; }
+    .prompt-input { min-width: 0; font-size: 1rem; }
+    .theme-toggled-btn, .delete-btn { width: 40px; height: 40px; font-size: 1.15rem; }
+
+    .app-header .heading { font-size: 2.2rem; }
+    .app-header .sub-heading { font-size: 1.6rem; }
+}
+
+@media (max-width: 600px) {
+    .msg { gap: 8px; }
+    .msg .avatar, .avatar { width: 28px; height: 28px; font-size: .8rem; }
+    .msg-col { max-width: calc(100% - 38px); }
+    .bubble { padding: 10px 14px; }
+    .app-header .heading { font-size: 1.9rem; }
+    .app-header .sub-heading { font-size: 1.35rem; }
+}
+
+@media (max-width: 380px) {
+    .prompt-form { padding-left: 12px; }
+    .prompt-action { gap: 0; }
+}
+
+/* ======= BEAUTY LAYER: the aurora picture behind the whole app, glass panels, soft glow ======= */
+:root {
+    --glass: rgba(8, 20, 66, .52);
+    --glass-strong: rgba(8, 18, 54, .66);
+    --glass-line: rgba(255, 255, 255, .16);
+    --glow-blue: rgba(70, 150, 255, .45);
+}
+html[data-theme="light"] {
+    --glass: rgba(255, 255, 255, .60);
+    --glass-strong: rgba(255, 255, 255, .86);
+    --glass-line: rgba(70, 100, 190, .22);
+    --glow-blue: rgba(60, 120, 255, .30);
+}
+
+body::before {
+    content: ""; position: fixed; inset: -3%; z-index: -1; pointer-events: none;
+    background: #040a2c url("bg-app.jpg") center bottom / cover no-repeat;
+    animation: appDrift 45s ease-in-out infinite alternate; will-change: transform;
+}
+html[data-theme="light"] body::before { background-color: #eef3ff; background-image: url("bg-app-light.jpg"); }
+body::after {
+    content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background:
+        radial-gradient(120% 85% at 50% -10%, rgba(2, 6, 26, 0) 45%, rgba(2, 6, 26, .38) 100%),
+        linear-gradient(180deg, rgba(3, 8, 30, .10), rgba(3, 8, 30, .16));
+}
+html[data-theme="light"] body::after { background: radial-gradient(120% 85% at 50% -10%, rgba(255, 255, 255, 0) 40%, rgba(220, 232, 255, .45) 100%); }
+@keyframes appDrift { from { transform: scale(1) translate3d(0, 0, 0); } to { transform: scale(1.07) translate3d(-1.4%, -1.2%, 0); } }
+
+.app-layout { background: transparent; }
+
+/* sidebar: frosted glass */
+.sidebar {
+    background: var(--glass);
+    -webkit-backdrop-filter: blur(24px) saturate(160%); backdrop-filter: blur(24px) saturate(160%);
+    border-right: 1px solid var(--glass-line);
+    box-shadow: 12px 0 50px rgba(0, 10, 60, .28);
+}
+.new-chat-btn {
+    background: linear-gradient(135deg, rgba(60, 110, 255, .60), rgba(70, 195, 255, .38));
+    border: 1px solid rgba(255, 255, 255, .30);
+    box-shadow: 0 6px 22px rgba(30, 100, 255, .30);
+    transition: transform .2s ease, box-shadow .2s ease, filter .2s ease;
+}
+.new-chat-btn:hover { transform: translateY(-1px); box-shadow: 0 10px 30px var(--glow-blue); filter: brightness(1.1); }
+.nav-item:hover, .account-profile:hover { background: rgba(255, 255, 255, .09); color: var(--text-primary); }
+body .recent-item.active { background: linear-gradient(90deg, rgba(70, 130, 255, .38), rgba(70, 130, 255, .10)); box-shadow: inset 3px 0 0 #6cb4ff; }
+body .recent-item:hover:not(.active) { background: rgba(255, 255, 255, .07); }
+
+/* messages */
+body .msg.bot .bubble {
+    background: var(--glass);
+    -webkit-backdrop-filter: blur(16px) saturate(150%); backdrop-filter: blur(16px) saturate(150%);
+    border: 1px solid var(--glass-line);
+    box-shadow: 0 10px 34px rgba(0, 12, 70, .30);
+}
+body .msg.user .bubble {
+    background: linear-gradient(135deg, #2b3dff 0%, #3f8bff 60%, #46b8ff 100%);
+    box-shadow: 0 8px 28px rgba(40, 110, 255, .40), inset 0 1px 0 rgba(255, 255, 255, .25);
+}
+body .bubble pre { border: 1px solid rgba(255, 255, 255, .08); }
+html[data-theme="light"] body .bubble pre { background: #17223b; color: #e8efff; }
+
+/* the question box */
+body .prompt-container { background: linear-gradient(180deg, transparent 0%, rgba(3, 8, 30, .55) 48%); }
+html[data-theme="light"] body .prompt-container { background: linear-gradient(180deg, transparent 0%, rgba(236, 243, 255, .85) 48%); }
+.prompt-form {
+    background: var(--glass);
+    -webkit-backdrop-filter: blur(20px) saturate(160%); backdrop-filter: blur(20px) saturate(160%);
+    border: 1px solid rgba(255, 255, 255, .22);
+    box-shadow: 0 12px 44px rgba(0, 20, 100, .38), inset 0 1px 0 rgba(255, 255, 255, .14);
+}
+.prompt-form:focus-within { border-color: rgba(130, 205, 255, .85); box-shadow: 0 0 0 3px rgba(80, 160, 255, .24), 0 14px 48px var(--glow-blue); }
+.theme-toggled-btn, .delete-btn {
+    background: var(--glass); border: 1px solid var(--glass-line);
+    -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+    box-shadow: 0 8px 26px rgba(0, 20, 100, .30);
+    transition: transform .2s ease, box-shadow .2s ease, color .2s ease;
+}
+.theme-toggled-btn:hover, .delete-btn:hover { transform: translateY(-2px); box-shadow: 0 12px 30px var(--glow-blue); }
+body .emoji-picker, body .modal, body .toast { background: var(--glass-strong); -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px); border-color: var(--glass-line); }
+
+/* greeting: the colours slowly flow */
+.heading, .sub-heading { background-size: 220% 100%; animation: flowText 9s ease-in-out infinite alternate; }
+@keyframes flowText { from { background-position: 0% 50%; } to { background-position: 100% 50%; } }
+
+/* details */
+* { scrollbar-width: thin; scrollbar-color: rgba(140, 185, 255, .35) transparent; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: rgba(140, 185, 255, .32); border-radius: 8px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(160, 205, 255, .55); }
+::selection { background: rgba(80, 150, 255, .45); }
+
+@media (max-width: 860px) {
+    .sidebar { background: var(--glass-strong); }   /* the slide-in list stays easy to read */
+}
+@media (prefers-reduced-motion: reduce) {
+    body::before, .heading, .sub-heading { animation: none; }
+}

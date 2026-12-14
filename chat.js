@@ -10,7 +10,8 @@
 
   /* ---------- Guard: no login, no chat ---------- */
   try {
-    if (!localStorage.getItem("mikegpt-user")) { location.replace("index.html"); return; }
+    const u = JSON.parse(localStorage.getItem("mikegpt-user") || "null");
+    if (!u || !u.token) { location.replace("index.html"); return; }
   } catch (e) { location.replace("index.html"); return; }
 
   /* ---------- 0. Helpers ---------- */
@@ -236,7 +237,9 @@
   recentBox.appendChild(recentList);
 
   const activeChat = () => chats.find((c) => c.id === activeId);
-  const save = () => store.set(chatsKey(), chats);
+  let synced = new Map();      // chat id -> what the database already has
+  let syncTimer = null;
+  const save = () => { store.set(chatsKey(), chats); queueSync(); };
 
   /* ---------- Recent list: three dots → Share / Rename / Pin / Delete ---------- */
   const renderedIds = new Set();   // so only NEW items play the slide-in animation
@@ -558,21 +561,58 @@
   }
 
     /* ---------- 8. The "brain": connects to YOUR backend ----------
-     POST https://mikegpt-backend.onrender.com/api/chat   body: { message: "..." }
+     POST http://localhost:3000/api/chat   body: { message: "..." }
      your server.js must answer with:      { reply: "..." }
   ------------------------------------------------------------- */
   /* Where is the server?
-     Ask the page's own address first (works when the server shows the website: https://mikegpt-backend.onrender.com or your online address).
-     If nothing answers there (Live Server on port 5500, or a file opened directly), use http://localhost:3000. */
+     Put the address of your ONLINE server here (the one on Render). Nothing else in the code needs to change.
+     The page tries, in this order: its own address, then http://localhost:3000 (only when you test on your own computer),
+     then this online address. */
+  // Where is your ONLINE server? One place: config.js (or, for a quick test, add  ?api=https://your-server.onrender.com  to the website address)
+  const qsApi = new URLSearchParams(location.search).get("api");
+  try {
+    if (qsApi === "reset") localStorage.removeItem("mikegpt-api");
+    else if (/^https?:\/\//i.test(qsApi || "")) localStorage.setItem("mikegpt-api", qsApi.replace(/\/+$/, ""));
+  } catch {}
+  const BACKEND_URL = (localStorage.getItem("mikegpt-api") || window.MIKEGPT_BACKEND_URL || "https://mikegpt-backend.onrender.com").replace(/\/+$/, "");
+
   let API = "";
-  let sameOrigin = false;
-  async function pickAPI() {
-    if (sameOrigin) return;
+  let apiFound = false;
+  let serverOld = "";          // address of a server that answers but is an OLD version (no accounts)
+  let localDown = false;       // testing on your own computer and nothing runs on localhost:3000
+  // "new" = a server with accounts, "old" = answers but is out of date, "" = no answer
+  async function probe(base) {
     try {
-      const r = await fetch("/api/health", { cache: "no-store" });
-      sameOrigin = r.ok && (await r.json()).ok === true;
-    } catch { sameOrigin = false; }
-    API = sameOrigin ? "" : "https://mikegpt-backend.onrender.com";
+      const r = await fetch(base + "/api/health", { cache: "no-store" });
+      if (!r.ok) return "";
+      const j = await r.json();
+      return j.ok === true ? (j.auth ? "new" : "old") : "";
+    } catch { return ""; }
+  }
+  async function pickAPI() {
+    if (apiFound) return;
+    const onMyComputer = location.protocol === "file:" || /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+    const tries = onMyComputer ? ["", "http://localhost:3000", BACKEND_URL] : ["", BACKEND_URL];
+    let oldBase = null;
+    serverOld = "";
+    for (const base of tries) {
+      if (base === "" && location.protocol === "file:") continue;
+      const kind = await probe(base);
+      if (base === "http://localhost:3000") localDown = kind === "";
+      if (kind === "new") { API = base; apiFound = true; return; }
+      if (kind === "old" && oldBase === null) oldBase = base;
+    }
+    if (oldBase !== null) { API = oldBase; serverOld = oldBase || location.origin; return; }
+    API = BACKEND_URL;                       // nothing answered: the next request shows the error message
+  }
+  // a clear sentence for the person who runs the site when the server is out of date
+  function serverProblem() {
+    if (!serverOld) return "";
+    let m = "The MIKEgpt server at " + serverOld + " is an old version, so it cannot create accounts or log people in.";
+    if (localDown) m += " No server is running on your computer: open the backend folder and run   node server.js";
+    else if (/onrender\.com/.test(serverOld)) m += " Upload the new backend files to GitHub (server.js, db.js, files.js, package.json) and wait until Render says Live.";
+    else m += " Replace server.js, db.js, files.js and package.json, then restart it.";
+    return m;
   }
 
   /* ---------- attachment previews ---------- */
@@ -671,7 +711,9 @@
     });
   };
 
-  const SERVER_DOWN = "⚠️ I can't reach the MIKEgpt server. In VS Code press F5 (or run: npm start), then try again.";
+  const SERVER_DOWN = "⚠️ I can't reach the MIKEgpt server right now. It may be waking up: wait about a minute and try again.";
+
+  const authHeaders = () => ({ "Content-Type": "application/json", ...(user && user.token ? { Authorization: "Bearer " + user.token } : {}) });
 
   async function getReply(text, files = []) {
     try {
@@ -687,7 +729,7 @@
       const payload = await Promise.all(files.map(readFile));   // the files travel with the message
       const res = await fetch(API + "/api/chat", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: authHeaders(),
         body: JSON.stringify({ message: text, history, files: payload, chatId: chat ? chat.id : "" }),
       });
 
@@ -695,6 +737,7 @@
       try { data = await res.json(); } catch {}
 
       if (!res.ok) {
+        if (res.status === 401) setTimeout(() => forceRelogin("Your session ended. Please log in again."), 2500);
         return "⚠️ " + (data.error || "The server answered with an error (" + res.status + ").");
       }
       const reply = data.reply || data.response || data.text || data.answer || data.message;
@@ -720,12 +763,15 @@
       const payload = await Promise.all(files.filter((f) => /^image\//.test(f.type)).map(readFile));
       const res = await fetch(API + "/api/image", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: authHeaders(),
         body: JSON.stringify({ prompt: prompt.replace(/^\/(image|img)\s*/i, ""), files: payload }),
       });
       let data = {};
       try { data = await res.json(); } catch {}
-      if (!res.ok) return { error: "⚠️ " + (data.error || "The server could not make the image (" + res.status + ").") };
+      if (!res.ok) {
+        if (res.status === 401) setTimeout(() => forceRelogin("Your session ended. Please log in again."), 2500);
+        return { error: "⚠️ " + (data.error || "The server could not make the image (" + res.status + ").") };
+      }
       return data.image ? { image: data.image, text: data.text || "" } : { error: "⚠️ No image came back. Try describing it differently." };
     } catch (err) {
       console.error("MIKEgpt image request failed:", err);
@@ -899,7 +945,7 @@
 
     // start a conversation if needed
     if (!activeChat()) {
-      const c = { id: uid(), title: (text || attachments[0].name).slice(0, 36), messages: [] };
+      const c = { id: uid(), title: (text || attachments[0].name).slice(0, 36), messages: [], created: Date.now() };
       chats.push(c);
       activeId = c.id;
       showChatMode(true);
@@ -1097,7 +1143,80 @@
     }, { passive: true });
   }
 
+  /* ---------- Saved chats in the database (PostgreSQL, through the server) ---------- */
+  // ids the server had the last time, so a chat deleted on another device is not brought back
+  const syncKey = () => "mikegpt-synced:" + String(user?.email || "guest").trim().toLowerCase();
+
+  function chatPayload(c) {
+    return {
+      title: c.title || "",
+      pinned: c.pinned ? 1 : 0,
+      created: c.created || 0,
+      messages: c.messages.map((m) => ({
+        role: m.role,
+        text: m.text || "",
+        ...(m.files && m.files.length ? { files: m.files.map((f) => (typeof f === "string" ? f : { name: f.name, size: f.size, type: f.type, ...(f.thumb ? { thumb: f.thumb } : {}) })) } : {}),
+      })),
+    };
+  }
+  const fromServer = (c) => ({ id: c.id, title: c.title, pinned: !!c.pinned, created: c.created, messages: c.messages });
+
+  async function syncChats() {
+    if (!user || !user.token) return;
+    await pickAPI();
+    for (const c of [...chats]) {
+      const json = JSON.stringify(chatPayload(c));
+      if (synced.get(c.id) === json) continue;
+      try {
+        const r = await fetch(API + "/api/chats/" + encodeURIComponent(c.id), { method: "PUT", headers: authHeaders(), body: json });
+        if (r.ok) synced.set(c.id, json);
+        else if (r.status === 401) return;
+      } catch { return; }                                   // offline: tried again at the next change
+    }
+    for (const id of [...synced.keys()]) {
+      if (chats.some((c) => c.id === id)) continue;
+      try {
+        const r = await fetch(API + "/api/chats/" + encodeURIComponent(id), { method: "DELETE", headers: authHeaders() });
+        if (r.ok || r.status === 404) synced.delete(id);
+      } catch { return; }
+    }
+    store.set(syncKey(), [...synced.keys()]);
+  }
+  function queueSync() {
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => { syncChats().catch(() => {}); }, 700);
+  }
+
+  // bring this account's chats from the database (new device, other browser...) and send up the ones only this browser has
+  async function pullChats() {
+    if (!user || !user.token) return;
+    const mine = user.email;
+    try {
+      await pickAPI();
+      const r = await fetch(API + "/api/chats", { headers: authHeaders() });
+      if (!r.ok) return;
+      const remote = (await r.json()).chats || [];
+      if (!user || user.email !== mine) return;             // logged out / switched account while waiting
+      const remoteIds = new Set(remote.map((c) => c.id));
+      const known = new Set(store.get(syncKey(), []));
+      const byId = new Map(chats.map((c) => [c.id, c]));
+      const localOnly = chats.filter((c) => !remoteIds.has(c.id) && !known.has(c.id));       // made before the database, or offline
+      localOnly.forEach((c, i) => { if (!c.created) c.created = Date.now() - (localOnly.length - i) * 1000; });
+      const fromDb = remote.map((c) => (c.id === activeId && byId.has(c.id) ? byId.get(c.id) : fromServer(c)));
+      chats = [...fromDb, ...localOnly].sort((a, b) => (a.created || 0) - (b.created || 0));
+      synced = new Map(remote.map((c) => [c.id, JSON.stringify(chatPayload(fromServer(c)))]));
+      store.set(chatsKey(), chats);
+      store.set(syncKey(), [...synced.keys()]);
+      if (activeId && !chats.some((c) => c.id === activeId) && !busy) newChat(); else renderRecent();
+      queueSync();                                          // sends localOnly
+    } catch {}
+  }
+
   /* ---------- 15. User + logout ---------- */
+  function forceRelogin() {
+    try { localStorage.removeItem("mikegpt-user"); } catch {}
+    location.replace("index.html");
+  }
   const headingEl = $(".heading");
   const accountName = $(".account-name");
   const accountAvatar = $(".account-avatar");
@@ -1124,7 +1243,36 @@
   });
 
   /* ---------- 16. Boot ---------- */
+  /* ---------- Phones and tablets: the chat list opens from a menu button ---------- */
+  (function mobileNav() {
+    const layout = $(".app-layout");
+    const side = $(".sidebar");
+    if (!layout || !side) return;
+    const BARS = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>';
+    const PLUS = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>';
+    const bar = document.createElement("div");
+    bar.className = "mobile-bar";
+    bar.innerHTML = '<button type="button" class="menu-btn" id="menu-btn" aria-label="Open the chat list">' + BARS + '</button><span class="mobile-title">MIKEgpt</span><button type="button" class="menu-btn" id="mobile-new" aria-label="New chat">' + PLUS + '</button>';
+    const back = document.createElement("div");
+    back.className = "drawer-backdrop";
+    layout.prepend(bar);
+    layout.appendChild(back);
+    const setOpen = (open) => layout.classList.toggle("nav-open", open);
+    $("#menu-btn").addEventListener("click", () => setOpen(!layout.classList.contains("nav-open")));
+    back.addEventListener("click", () => setOpen(false));
+    $("#mobile-new").addEventListener("click", () => { const b = $("#new-chat-btn"); if (b) b.click(); setOpen(false); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") setOpen(false); });
+    // choosing a chat, "New chat" or "Generate Images" closes the list (but not the 3-dots menu or renaming)
+    side.addEventListener("click", (e) => {
+      if (e.target.closest(".dots-btn, .rename-input, .account-profile")) return;
+      if (e.target.closest(".recent-item, .new-chat-btn, .nav-item")) setOpen(false);
+    });
+    // a wide screen again (rotating a tablet): make sure nothing stays "open"
+    window.matchMedia("(min-width: 861px)").addEventListener("change", (m) => { if (m.matches) setOpen(false); });
+  })();
+
   applyUser();
   renderRecent();
   input.focus();
+  pullChats();
 })();

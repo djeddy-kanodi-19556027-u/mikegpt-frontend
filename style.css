@@ -784,7 +784,7 @@ button:active { transform: scale(0.92); }
 
 /* ======= BEAUTY LAYER: the aurora picture behind the whole app, glass panels, soft glow ======= */
 :root {
-    --glass: rgba(10, 24, 70, .40);
+    --glass: rgba(8, 20, 66, .52);
     --glass-strong: rgba(8, 18, 54, .66);
     --glass-line: rgba(255, 255, 255, .16);
     --glow-blue: rgba(70, 150, 255, .45);
@@ -801,14 +801,14 @@ html.logged-in body::before {
     background: #040a2c url("bg-app.jpg") center bottom / cover no-repeat;
     animation: appDrift 45s ease-in-out infinite alternate; will-change: transform;
 }
-html.logged-in html[data-theme="light"] body::before { background-color: #eef3ff; background-image: url("bg-app-light.jpg"); }
+html.logged-in[data-theme="light"] body::before { background-color: #eef3ff; background-image: url("bg-app-light.jpg"); }
 html.logged-in body::after {
     content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
     background:
-        radial-gradient(120% 85% at 50% -10%, rgba(2, 6, 26, .10) 35%, rgba(2, 6, 26, .55) 100%),
-        linear-gradient(180deg, rgba(3, 8, 30, .18), rgba(3, 8, 30, .42));
+        radial-gradient(120% 85% at 50% -10%, rgba(2, 6, 26, 0) 45%, rgba(2, 6, 26, .38) 100%),
+        linear-gradient(180deg, rgba(3, 8, 30, .10), rgba(3, 8, 30, .16));
 }
-html.logged-in html[data-theme="light"] body::after { background: radial-gradient(120% 85% at 50% -10%, rgba(255, 255, 255, 0) 40%, rgba(220, 232, 255, .45) 100%); }
+html.logged-in[data-theme="light"] body::after { background: radial-gradient(120% 85% at 50% -10%, rgba(255, 255, 255, 0) 40%, rgba(220, 232, 255, .45) 100%); }
 @keyframes appDrift { from { transform: scale(1) translate3d(0, 0, 0); } to { transform: scale(1.07) translate3d(-1.4%, -1.2%, 0); } }
 
 .app-layout { background: transparent; }
@@ -843,6 +843,7 @@ body .msg.user .bubble {
     box-shadow: 0 8px 28px rgba(40, 110, 255, .40), inset 0 1px 0 rgba(255, 255, 255, .25);
 }
 body .bubble pre { border: 1px solid rgba(255, 255, 255, .08); }
+html[data-theme="light"] body .bubble pre { background: #17223b; color: #e8efff; }
 
 /* the question box */
 body .prompt-container { background: linear-gradient(180deg, transparent 0%, rgba(3, 8, 30, .55) 48%); }
@@ -895,7 +896,7 @@ body .emoji-picker, body .modal, body .toast { background: var(--glass-strong); 
 }
 @media (min-width: 601px) { .gate .login-box { border: 1px solid rgba(255, 255, 255, .38); } }
 
-.auth-logo { display: grid; place-items: center; margin: 0 0 8px; }
+.auth-logo { display: grid; place-items: center; margin: 10px 0 12px; }
 .auth-logo img {
     width: 66px; height: 66px; border-radius: 50%; object-fit: cover;
     border: 2px solid rgba(255, 255, 255, .8);

@@ -570,26 +570,51 @@
      Put the address of your ONLINE server here (the one on Render). Nothing else in the code needs to change.
      The page tries, in this order: its own address, then http://localhost:3000 (only when you test on your own computer),
      then this online address. */
-  const BACKEND_URL = "https://mikegpt-backend.onrender.com";
+  // Where is your ONLINE server? One place: config.js (or, for a quick test, add  ?api=https://your-server.onrender.com  to the website address)
+  const qsApi = new URLSearchParams(location.search).get("api");
+  try {
+    if (qsApi === "reset") localStorage.removeItem("mikegpt-api");
+    else if (/^https?:\/\//i.test(qsApi || "")) localStorage.setItem("mikegpt-api", qsApi.replace(/\/+$/, ""));
+  } catch {}
+  const BACKEND_URL = (localStorage.getItem("mikegpt-api") || window.MIKEGPT_BACKEND_URL || "https://mikegpt-backend.onrender.com").replace(/\/+$/, "");
 
   let API = "";
   let apiFound = false;
-  async function isServer(base) {
+  let serverOld = "";          // address of a server that answers but is an OLD version (no accounts)
+  let localDown = false;       // testing on your own computer and nothing runs on localhost:3000
+  // "new" = a server with accounts, "old" = answers but is out of date, "" = no answer
+  async function probe(base) {
     try {
       const r = await fetch(base + "/api/health", { cache: "no-store" });
-      return r.ok && (await r.json()).ok === true;
-    } catch { return false; }
+      if (!r.ok) return "";
+      const j = await r.json();
+      return j.ok === true ? (j.auth ? "new" : "old") : "";
+    } catch { return ""; }
   }
   async function pickAPI() {
     if (apiFound) return;
     const onMyComputer = location.protocol === "file:" || /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
     const tries = onMyComputer ? ["", "http://localhost:3000", BACKEND_URL] : ["", BACKEND_URL];
+    let oldBase = null;
+    serverOld = "";
     for (const base of tries) {
       if (base === "" && location.protocol === "file:") continue;
-      if (base && await isServer(base)) { API = base; apiFound = true; return; }
-      if (base === "" && await isServer("")) { API = ""; apiFound = true; return; }
+      const kind = await probe(base);
+      if (base === "http://localhost:3000") localDown = kind === "";
+      if (kind === "new") { API = base; apiFound = true; return; }
+      if (kind === "old" && oldBase === null) oldBase = base;
     }
+    if (oldBase !== null) { API = oldBase; serverOld = oldBase || location.origin; return; }
     API = BACKEND_URL;                       // nothing answered: the next request shows the error message
+  }
+  // a clear sentence for the person who runs the site when the server is out of date
+  function serverProblem() {
+    if (!serverOld) return "";
+    let m = "The MIKEgpt server at " + serverOld + " is an old version, so it cannot create accounts or log people in.";
+    if (localDown) m += " No server is running on your computer: open the backend folder and run   node server.js";
+    else if (/onrender\.com/.test(serverOld)) m += " Upload the new backend files to GitHub (server.js, db.js, files.js, package.json) and wait until Render says Live.";
+    else m += " Replace server.js, db.js, files.js and package.json, then restart it.";
+    return m;
   }
 
   /* ---------- attachment previews ---------- */
@@ -1253,6 +1278,7 @@
 
   async function authFetch(route, body) {
     await pickAPI();
+    if (serverOld) throw new Error(serverProblem());
     let res;
     try {
       res = await fetch(API + route, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -1261,7 +1287,12 @@
     }
     let data = {};
     try { data = await res.json(); } catch {}
-    if (!res.ok) throw Object.assign(new Error(data.error || "Something went wrong (" + res.status + "). Please try again."), { status: res.status, data });
+    if (!res.ok) {
+      const msg = res.status === 404 && !data.error
+        ? "The server at " + (API || location.origin) + " does not know this page (404). It is probably an old version: update the server files and restart it."
+        : data.error || "Something went wrong (" + res.status + "). Please try again.";
+      throw Object.assign(new Error(msg), { status: res.status, data });
+    }
     return data;
   }
 

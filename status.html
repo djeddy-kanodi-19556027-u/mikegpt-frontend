@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MIKEgpt: server check</title>
+<script src="config.js"></script>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; padding: 28px 16px 60px; color: #eef3ff;
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    background: #040a2c url("bg-app.jpg") center bottom / cover fixed no-repeat;
+  }
+  .card {
+    max-width: 680px; margin: 0 auto; padding: 24px 22px 26px; border-radius: 22px;
+    background: rgba(8, 20, 66, .62); border: 1px solid rgba(255, 255, 255, .22);
+    -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px);
+    box-shadow: 0 30px 80px rgba(0, 10, 60, .5);
+  }
+  h1 { margin: 0 0 4px; font-size: 1.5rem; }
+  .sub { margin: 0 0 18px; color: #b9c8ee; font-size: .95rem; line-height: 1.45; }
+  .row { display: flex; gap: 12px; align-items: flex-start; padding: 11px 0; border-top: 1px solid rgba(255, 255, 255, .10); }
+  .ico { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: .9rem; font-weight: 700; background: rgba(255, 255, 255, .14); }
+  .ok .ico { background: #1fa971; } .bad .ico { background: #e5484d; } .warn .ico { background: #e8a000; } .wait .ico { background: #3b6cff; animation: pulse 1s infinite alternate; }
+  @keyframes pulse { to { opacity: .45; } }
+  .txt b { display: block; font-size: .98rem; }
+  .txt span { color: #c4d1f3; font-size: .88rem; word-break: break-word; }
+  #verdict { margin-top: 18px; padding: 16px 16px; border-radius: 14px; line-height: 1.55; font-size: .98rem; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .18); }
+  #verdict.good { border-color: #1fa971; background: rgba(31, 169, 113, .16); }
+  #verdict.problem { border-color: #e5484d; background: rgba(229, 72, 77, .14); }
+  #verdict ol { margin: 8px 0 0 20px; padding: 0; } #verdict li { margin: 6px 0; }
+  code { background: rgba(0, 0, 0, .35); padding: 1px 6px; border-radius: 6px; font-size: .9em; word-break: break-all; }
+  .tools { margin-top: 18px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  input { flex: 1 1 260px; min-width: 0; padding: 11px 14px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, .3); background: rgba(0, 0, 0, .3); color: #fff; font-size: .95rem; }
+  button { padding: 11px 18px; border: none; border-radius: 12px; cursor: pointer; font-size: .95rem; font-weight: 600; background: #fff; color: #0a1a55; }
+  button.ghost { background: rgba(255, 255, 255, .14); color: #fff; }
+  .small { margin-top: 14px; color: #9fb2e6; font-size: .82rem; line-height: 1.5; }
+  a { color: #9ad0ff; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>MIKEgpt: server check</h1>
+  <p class="sub">This page tests your online server (the one on Render) and tells you what is wrong, in plain words. It takes a few seconds, up to a minute if the server was asleep.</p>
+
+  <div id="rows"></div>
+  <div id="verdict">Checking…</div>
+
+  <div class="tools">
+    <input id="addr" placeholder="https://your-server.onrender.com" autocomplete="off" spellcheck="false">
+    <button id="use">Test this address</button>
+    <button id="again" class="ghost">Check again</button>
+  </div>
+  <p class="small">Tip: if your Render address is different from the one above, copy it from the top of your service page on render.com, paste it here and press "Test this address". When it works, put the same address in <code>config.js</code>.<br>
+  <a href="index.html">Back to MIKEgpt</a></p>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var DEFAULT = "https://mikegpt-backend.onrender.com";
+  var $ = function (s) { return document.querySelector(s); };
+  var base = (localStorage.getItem("mikegpt-api") || window.MIKEGPT_BACKEND_URL || DEFAULT).replace(/\/+$/, "");
+  $("#addr").value = base;
+
+  var rowsEl = $("#rows"), verdict = $("#verdict");
+  function row(state, title, detail) {
+    var el = document.createElement("div");
+    el.className = "row " + state;
+    el.innerHTML = '<div class="ico">' + ({ ok: "✓", bad: "✕", warn: "!", wait: "…" }[state] || "?") + '</div><div class="txt"><b></b><span></span></div>';
+    el.querySelector("b").textContent = title;
+    el.querySelector("span").textContent = detail || "";
+    rowsEl.appendChild(el);
+    return {
+      set: function (st, t, d) { el.className = "row " + st; el.querySelector(".ico").textContent = ({ ok: "✓", bad: "✕", warn: "!", wait: "…" }[st]); if (t) el.querySelector("b").textContent = t; el.querySelector("span").textContent = d || ""; }
+    };
+  }
+  function say(cls, html) { verdict.className = cls; verdict.innerHTML = html; }
+  var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
+
+  // GET with a long patience (a sleeping Render server needs up to a minute)
+  function get(url, ms) {
+    var ctl = new AbortController(), t = setTimeout(function () { ctl.abort(); }, ms);
+    return fetch(url, { cache: "no-store", signal: ctl.signal }).finally(function () { clearTimeout(t); });
+  }
+
+  async function run() {
+    rowsEl.innerHTML = "";
+    say("", "Checking…");
+    row("ok", "Your website", location.origin);
+    row("ok", "Server address it uses", base);
+    var r1 = row("wait", "Does the server answer?", "Please wait (a sleeping server takes up to a minute to wake up)…");
+    var slow = setTimeout(function () { r1.set("wait", "Does the server answer?", "The server is waking up… this is normal on the free plan."); }, 6000);
+
+    var res = null, data = null, failed = "";
+    try {
+      res = await get(base + "/api/health", 80000);
+      try { data = await res.json(); } catch (e) { data = null; }
+    } catch (e) { failed = e && e.name === "AbortError" ? "timeout" : "down"; }
+    clearTimeout(slow);
+
+    if (failed) {
+      r1.set("bad", "Does the server answer?", failed === "timeout" ? "No answer after 80 seconds." : "No answer (the address does not exist, the server is stopped, or it is blocked).");
+      say("problem", "<b>I cannot reach " + esc(base) + ".</b> Three possible reasons:<ol>" +
+        "<li><b>The server is still waking up.</b> Wait one minute and press <i>Check again</i>.</li>" +
+        "<li><b>The address is wrong.</b> Open your service on render.com, copy the address at the top of the page (it starts with https:// and ends with .onrender.com), paste it in the box above and press <i>Test this address</i>.</li>" +
+        "<li><b>The service is stopped or its deploy failed.</b> On render.com open your service and click <b>Logs</b> and <b>Events</b>. A red line there tells the reason: send me a screenshot of it.</li></ol>");
+      return;
+    }
+    if (res.status === 404 || !data || data.ok !== true) {
+      r1.set("bad", "Does the server answer?", "Something answers, but it is not the MIKEgpt server (HTTP " + res.status + ").");
+      say("problem", "<b>A server answers at " + esc(base) + ", but it does not know <code>/api/health</code> (answer " + res.status + ").</b><br>That is an <b>OLD version</b> of your server, or the wrong service.<ol>" +
+        "<li>On render.com open your service, then <b>Events</b>: is the last deploy <b>Live</b> or <b>Failed</b>?</li>" +
+        "<li>Click <b>Manual Deploy → Deploy latest commit</b> and wait until it says <b>Live</b>.</li>" +
+        "<li>Check that the service uses the right GitHub repository (<code>mikegpt-backend</code>) and branch <code>main</code>.</li></ol>");
+      return;
+    }
+    r1.set("ok", "Does the server answer?", "Yes (HTTP " + res.status + ").");
+
+    if (!data.auth) {
+      row("bad", "Is it the new version?", "No: it is an OLD version (no accounts, no login).");
+      say("problem", "<b>The server at " + esc(base) + " is running an OLD version.</b> This is exactly why the login page shows <i>404</i>.<ol>" +
+        "<li>Make sure the new <code>server.js</code>, <code>db.js</code> and <code>package.json</code> are pushed to GitHub (<code>git add .</code>, <code>git commit -m \"new server\"</code>, <code>git push</code>).</li>" +
+        "<li>On render.com open your service → <b>Events</b>. If the last deploy is red (<b>Failed</b>), click it and read the last lines: send me a screenshot.</li>" +
+        "<li>If there is no new deploy at all, click <b>Manual Deploy → Deploy latest commit</b>.</li>" +
+        "<li>Wait until it says <b>Live</b>, then press <i>Check again</i> here.</li></ol>");
+      return;
+    }
+    row("ok", "Is it the new version?", "Yes" + (data.commit ? " (code " + data.commit + ")" : "") + (data.service ? ", service “" + data.service + "”" : "") + ".");
+    if (data.url) {
+      var same = data.url.replace(/\/+$/, "") === base;
+      row(same ? "ok" : "warn", "Real address of this server", data.url + (same ? "" : "   (different from the address in config.js: use this one)"));
+    }
+
+    var login = row("wait", "Does the login page exist?", "");
+    var code = 0;
+    try { code = (await fetch(base + "/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })).status; } catch (e) { code = 0; }
+    if (code === 401 || code === 400 || code === 429 || code === 503) login.set("ok", "Does the login page exist?", "Yes (it answered " + code + " to an empty test, as expected).");
+    else login.set("bad", "Does the login page exist?", "It answered " + code + ".");
+
+    var dbOk = /postgres|sqlite/.test(data.database || "");
+    row(dbOk ? (data.database === "postgres" ? "ok" : "warn") : "bad", "Database", data.database === "postgres" ? "PostgreSQL connected." : dbOk ? "A local file is used (" + data.database + "). On Render you need DATABASE_URL, otherwise accounts are lost at each restart." : "Not connected.");
+    row(data.hasKey ? "ok" : "bad", "AI key (OpenRouter)", data.hasKey ? "Set." : "Missing: add OPENROUTER_API_KEY in Render → Environment.");
+    row(data.secretSet ? "ok" : "warn", "AUTH_SECRET", data.secretSet ? "Set." : "Missing: everybody would be logged out at every restart. Add it in Render → Environment.");
+    row(data.mail ? "ok" : "warn", "Password emails (Brevo)", data.mail ? "On." : "Off: add BREVO_API_KEY and MAIL_FROM in Render → Environment.");
+    row(data.google ? "ok" : "warn", "Google button", data.google ? "On." : "Off (optional): add GOOGLE_CLIENT_ID.");
+
+    if (!dbOk) say("problem", "<b>The server is the new version, but the database is not connected.</b> In Render → Environment check <code>DATABASE_URL</code> (copy it from the <code>.env</code> file on your computer), then look at Logs.");
+    else if (code === 0 || code === 404) say("problem", "<b>The new version runs, but the login page answered " + code + ".</b> Send me a screenshot of this page.");
+    else if (!data.hasKey) say("problem", "<b>Login works, but the AI key is missing.</b> Add <code>OPENROUTER_API_KEY</code> in Render → Environment.");
+    else say("good", "<b>Everything important works.</b> Go back to your website, press <b>Ctrl+F5</b> and log in." + (data.mail ? "" : "<br>Only the password emails are off (see the orange line)."));
+  }
+
+  $("#again").onclick = run;
+  $("#use").onclick = function () {
+    var v = $("#addr").value.trim().replace(/\/+$/, "");
+    if (!/^https?:\/\//i.test(v)) { $("#addr").focus(); return; }
+    base = v; localStorage.setItem("mikegpt-api", v); run();
+  };
+  run();
+})();
+</script>
+</body>
+</html>
